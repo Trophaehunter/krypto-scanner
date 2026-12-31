@@ -1,5 +1,9 @@
 # Änderungen
 
+## Unveröffentlicht
+- Automatisches Hochladen auf den eigenen Webspace
+- Backtest mit sechs Monaten echter Kurse: kein Vorteil mit den Standardwerten
+
 ## v9 (31.12.2026)
 - Hinweis, wenn eine Vorschau die Verbindung zur Börse sperrt
 - Erste Version auf GitHub, mit Doku und Tests
