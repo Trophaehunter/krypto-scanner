@@ -1,0 +1,55 @@
+const {chromium}=require('playwright');(async()=>{const br=await chromium.launch(),pg=await br.newPage({viewport:{width:1600,height:1250}});const errs=[];pg.on('pageerror',e=>errs.push(e.message));
+const D={AAAUSDT:[1.3,1,4e7,2e7],BBBUSDT:[0.0123,0.0117,5e6,4e6],'1000SATSUSDT':[.0002,.00018,9e6,3e6],USDCUSDT:[1,1,9e8,9e8],DEADUSDT:[5,1,9e6,1e6],ZZZUSDT:[1,.99,4e5,4e5]};let boom=false;const id={};let sock,gap=false,conns=0,snaps=0,rest=0;const methods=[],bad=[];
+const last=s=>D[s][0];
+function bars(s,ms,n){const now=Math.floor(Date.now()/ms)*ms,p=last(s),o=[];
+ // steady, surge, 3-bar pullback, current bar breaks out
+ for(let i=0;i<n;i++){const k=n-1-i;let a,b;const f=x=>p*x;if(k>12){a=f(.85);b=f(.851)}else if(k>3){a=f(.85+.017*(12-k));b=f(.85+.017*(13-k))}else if(k>0){a=f(1.003-.006*(3-k));b=a-f(.006)}else{a=f(.985);b=f(1.0)}
+  const q=1e5*(k>3&&k<=12?5:1),h=Math.max(a,b)*1.001,l=Math.min(a,b)*.999;o.push([now-k*ms,a+'',h+'',l+'',b+'',q/b+'',0,q+''])}return o}
+const M0=Math.floor(Date.now()/6e4)-31*1440,path=(()=>{let r=5;const R=()=>(r=(r*16807)%2147483647)/2147483647;const o=[];let p=1;const n=31*1440+30;for(let i=0;i<n;i++){const left=31*1440-i,d=left<900&&left>780?.0022:left<780?(1.25-p)*.004:(1-p)*.002;const a=p;p=p*(1+d+(R()-.5)*.004);o.push([a,Math.max(a,p)*(1+R()*.001),Math.min(a,p)*(1-R()*.001),p,(left<900?9e3:1500)*(1+R())])}return o})();
+const real=(ms,limit,end)=>{const now=Date.now(),e=Math.min(end||now,now),o=[];let t=Math.floor(e/ms)*ms;for(;o.length<limit;t-=ms){const i=t/6e4-M0,k=path.slice(Math.max(0,i),Math.min(i+ms/6e4,Math.floor(now/6e4)-M0+1));if(i<0||!k.length)break;const v=k.reduce((s,q)=>s+q[4],0);o.unshift([t,k[0][0]+'',Math.max(...k.map(q=>q[1]))+'',Math.min(...k.map(q=>q[2]))+'',k.at(-1)[3]+'',v+'',0,v*k[0][0]+''])}return o};
+const need=[];const answer=(m,p)=>{if(m==='klines'&&p.symbol==='AAAUSDT'){need.push(p.interval+':'+p.limit);return real({'1m':6e4,'5m':3e5,'1h':36e5,'1d':864e5}[p.interval],Math.min(1000,+p.limit),+(p.endTime||p.end||0))}
+ if(m==='klines'&&(p.endTime||p.end))return[];if(m==='exchangeInfo')return{symbols:Object.keys(D).map(s=>({symbol:s,status:s==='DEADUSDT'?'BREAK':'TRADING',baseAsset:s.slice(0,-4),quoteAsset:'USDT',filters:[{filterType:'PRICE_FILTER',tickSize:s==='AAAUSDT'?'0.00010000':'0.00000100'}]}))};
+ if(m==='ticker.24hr')return Object.entries(D).map(([symbol,d])=>({symbol,openPrice:d[1]+'',lastPrice:d[0]+'',quoteVolume:d[2]+''}));
+ if(m==='klines'){if(p.interval==='1h'){const n=Math.floor(Date.now()/36e5)*36e5;return Array.from({length:504},(_,i)=>[n-(503-i)*36e5,'1','1','1','1','1',0,D[p.symbol][3]/24+''])}
+ if(p.symbol==='ZZZUSDT'&&p.interval!=='1d'){const ms=p.interval==='1m'?6e4:3e5,n=Math.floor(Date.now()/ms)*ms;return Array.from({length:300},(_,i)=>{const z=boom&&i===299;return[n-(299-i)*ms,'1',z?'1.12':'1.001','0.999',z?'1.12':'1','1000',0,z?'90000':'300']})}if(p.interval==='1d')return Array.from({length:+p.limit},(_,i)=>[i,'1',last(p.symbol)*(i===30?1.005:.9)+'','1',last(p.symbol)*(p.symbol==='BBBUSDT'?1.2:.85)+'','1',0,D[p.symbol][3]/(p.symbol==='AAAUSDT'?4:1)+'']);return bars(p.symbol,p.interval==='1m'?6e4:3e5,300)}
+ if(m==='depth'){snaps++;const x=last(p.symbol),b=[],a=[];for(let i=1;i<=1000;i++){b.push([(x*(1-i*3e-5)).toFixed(8),50/x+'']);a.push([(x*(1+i*3e-5)).toFixed(8),(i===200?30000:50)/x+''])}return{lastUpdateId:id[p.symbol]||0,bids:b,asks:a}}};
+let wsApi=process.argv[3]!=='rest';
+await pg.routeWebSocket(/ws-api.binance.com/,w=>{if(!wsApi){w.close();return}w.onMessage(t=>{const m=JSON.parse(t);methods.push(m.method);w.send(JSON.stringify({id:m.id,status:200,result:answer(m.method,m.params)}))})});
+await pg.route('https://data-api.binance.vision/**',r=>{rest++;const u=new URL(r.request().url());r.fulfill({json:answer(u.pathname.replace('/api/v3/','').replace('ticker/','ticker.'),Object.fromEntries(u.searchParams)),headers:{'access-control-allow-origin':'*'}})});
+const subs=new Set;await pg.routeWebSocket(/data-stream/,w=>{conns++;sock=w;subs.clear();w.onMessage(t=>{const m=JSON.parse(t);for(const s of m.params)m.method==='SUBSCRIBE'?subs.add(s):subs.delete(s);w.send(JSON.stringify({result:null,id:m.id}))})});
+const BYM=process.argv[3]==='by';if(BYM)await pg.addInitScript(()=>{localStorage.mom??=JSON.stringify({src:'by',acc:'50000',risk:'400'})});
+const BD={ZZZUSDT:'ZZZUSDT',AAAUSDT:'AAAUSDT','10000SATSUSDT':'1000SATSUSDT',AVGOUSDT:'BBBUSDT'},byS=new Set;let byw,byn=0;
+await pg.route(/api.bybit.com/,r=>{const u=new URL(r.request().url()),q=u.searchParams,e=u.pathname.split('/').pop();let res;
+ if(e==='instruments-info'){const pg2=q.get('cursor');res={list:Object.keys(BD).filter((_,i)=>pg2?i>2:i<3).map(s=>({symbol:s,quoteCoin:'USDT',status:'Trading',contractType:'LinearPerpetual',symbolType:s==='AVGOUSDT'?'stock':'',baseCoin:s.slice(0,-4),priceFilter:{tickSize:'0.0001'}})),nextPageCursor:pg2?'':'c2'}}
+ if(e==='tickers')res={list:Object.entries(BD).map(([s,b])=>({symbol:s,lastPrice:D[b][0]*(b[0]==='1'?10:1)+'',prevPrice24h:D[b][1]*(b[0]==='1'?10:1)+'',turnover24h:D[b][2]+''}))};
+ if(e==='kline'){const s=BD[q.get('symbol')],iv={1:'1m',5:'5m',60:'1h',D:'1d'}[q.get('interval')];res={list:answer('klines',{symbol:s,interval:iv,limit:q.get('limit'),end:q.get('end')}).map(k=>[k[0]+'',k[1],k[2],k[3],k[4],k[5],k[7]]).reverse()}}
+ r.fulfill({headers:{'access-control-allow-origin':'*'},json:{retCode:0,retMsg:'OK',result:res}})});
+await pg.routeWebSocket(/stream.bybit.com/,w=>{byn++;byw=w;byS.clear();w.onMessage(t=>{const m=JSON.parse(t);if(m.op==='ping'){w.send('{"success":true,"op":"ping"}');return}for(const a of m.args){byS.add(a);if(a.startsWith('orderbook')){const s=a.split('.')[2],x=answer('depth',{symbol:BD[s]});w.send(JSON.stringify({topic:a,type:'snapshot',ts:1,data:{s,b:x.bids,a:x.asks,u:1,seq:1}}))}}w.send(JSON.stringify({success:true,ret_msg:'',op:'subscribe'}))})});
+setInterval(()=>{if(byw)try{for(const a of byS)if(a.startsWith('orderbook')){const s=a.split('.')[2];byw.send(JSON.stringify({topic:a,type:'delta',ts:1,data:{s,b:[],a:[[(last(BD[s])*1.00003).toFixed(8),'77']],u:2}}))}}catch{}},300);
+let cg=0;await pg.route('https://api.coingecko.com/**',r=>{cg++;const u=r.request().url();r.fulfill({headers:{'access-control-allow-origin':'*'},json:u.includes('/markets')?[
+ {id:'fake-aaa',symbol:'aaa',name:'Fake',current_price:55,market_cap:9e12,circulating_supply:1,total_supply:1},{id:'aaa-real',symbol:'aaa',name:'Triple A',current_price:1.28,market_cap:3e7,circulating_supply:25e6,total_supply:1e8,max_supply:null},
+ {id:'sats',symbol:'sats',name:'SATS',current_price:.0000002,market_cap:4e8,circulating_supply:2.1e15,total_supply:2.1e15,max_supply:2.1e15}]:{platforms:{ethereum:'0xabc'}}})});
+await pg.route('https://api.geckoterminal.com/**',r=>r.fulfill({headers:{'access-control-allow-origin':'*'},json:{data:{attributes:{holders:{count:5123,distribution_percentage:{top_10:'61.2',rest:'38.8'}}}}}}));
+setInterval(()=>{if(!sock)return;try{sock.send(JSON.stringify({stream:'!miniTicker@arr',data:Object.entries(D).map(([s,d])=>({s,o:d[1]+'',c:d[0]+'',q:d[2]+''}))}));
+ for(const s in D){if(!subs.has(s.toLowerCase()+'@depth'))continue;let U=(id[s]||0)+1;if(gap&&s==='AAAUSDT'){U+=5;gap=false}id[s]=U+2;sock.send(JSON.stringify({stream:'x',data:{e:'depthUpdate',s,U,u:U+2,b:[],a:[[(last(s)*1.00003).toFixed(8),60/last(s)+'']]}}))}}catch{}},300);
+await pg.goto('file://'+require('path').join(__dirname,'../index.html'));await pg.waitForTimeout(8000);
+console.log(await pg.textContent('#status'),'| err:',await pg.textContent('#err'),'| rest',rest);console.log(await pg.$$eval('#rows tr',r=>r.map(x=>[...x.children].map(c=>c.textContent).join(' | '))));
+
+await pg.evaluate(()=>{sel='AAAUSDT';render()});const cvb=async()=>await (await pg.$('#cv')).boundingBox();
+console.log('Daten:',need.filter((v,i,a)=>a.indexOf(v)===i).join(' '),await pg.evaluate(()=>{const b=C.get('AAAUSDT').bars,g=(a,m)=>a.every((k,i)=>!i||k.t-a[i-1].t===m);return{m1:b['1m'].length,ok1:g(b['1m'],6e4),m5:b['5m'].length,ok5:g(b['5m'],3e5)}}));
+console.log(await pg.$$eval('#ana p,#ana tr',r=>r.map(x=>[...(x.children.length>1?x.children:[x])].map(c=>c.textContent).join(': '))));
+const shot=async n=>{await pg.waitForTimeout(200);await (await pg.$('#cv')).screenshot({path:process.argv[2]+'/c_'+n+'.png'})};
+await shot('5m_tag');await pg.selectOption('#view','1m');await shot('1m_24h');
+const st=()=>pg.evaluate(()=>({std:+(win/36e5).toFixed(2),live:endT===null,endeVorStd:endT?+((Date.now()-endT)/36e5).toFixed(2):0,liveKnopf:!document.querySelector('#live').hidden}));console.log('1m Start',await st());
+await pg.click('#zi');await pg.click('#zi');await pg.click('#zi');console.log('gezoomt',await st());await pg.waitForTimeout(100);
+let b=await cvb();const drag=async(a,z)=>{await pg.mouse.move(b.x+a,b.y+150);await pg.mouse.down();await pg.mouse.move(b.x+z,b.y+150,{steps:6});await pg.mouse.up();await pg.waitForTimeout(80)};
+await drag(100,500);console.log('nach rechts gezogen',await st());await shot('1m_zoom');for(let i=0;i<14;i++)await drag(50,800);console.log('Anschlag links',await st(),await pg.evaluate(()=>{const f=C.get('AAAUSDT').bars['1m'][0].t;return'älteste Kerze vor Std: '+((Date.now()-f)/36e5).toFixed(2)}));
+await pg.click('#live');console.log('Live',await st());await pg.mouse.click(b.x+300,b.y+150);await pg.waitForTimeout(80);console.log('Antippen:',await pg.textContent('#tip'));
+await pg.click('#z24');await pg.selectOption('#view','5m');await pg.selectOption('#vpMode','session');await pg.waitForTimeout(1200);await shot('5m_session');console.log((await pg.$$eval('#ana p,#ana tr',r=>r.map(x=>x.textContent))).slice(0,4));
+for(const v of['15m','1h','1d'])for(const m of['day','session','visible','off']){await pg.selectOption('#view',v);await pg.selectOption('#vpMode',m);await pg.waitForTimeout(60)}await pg.selectOption('#vpMode','day');await shot('1d');await pg.selectOption('#view','1h');await pg.click('#zo');await pg.click('#zo');await pg.click('#zo');await shot('1h');
+// Fingergesten
+await pg.evaluate(()=>{resetView();const f=(t,id,x)=>cv.dispatchEvent(new PointerEvent(t,{pointerId:id,pointerType:'touch',clientX:cv.getBoundingClientRect().x+x,clientY:cv.getBoundingClientRect().y+90,bubbles:true}));f('pointerdown',11,200);f('pointerdown',12,300);f('pointermove',12,310);f('pointermove',12,520);f('pointerup',11,200);f('pointerup',12,520)});console.log('zwei Finger',await st());
+console.log('Zeichenzeit ms (1m, 24h):',await pg.evaluate(()=>{document.querySelector('#view').value='1m';resetView();const x=C.get('AAAUSDT'),t=performance.now();for(let i=0;i<10;i++)draw(x);return((performance.now()-t)/10).toFixed(1)}));
+const s0=snaps;gap=true;await pg.waitForTimeout(2500);console.log('gap resync',snaps-s0,await pg.textContent('#status'));
+await (BYM?byw:sock).close();await pg.waitForTimeout(6000);console.log('reconnect',BYM?byn:conns,await pg.textContent('#status'));
+await pg.setViewportSize({width:390,height:800});console.log('mobile',await pg.evaluate(()=>document.documentElement.scrollWidth),'errors',errs);await br.close();process.exit()})();
