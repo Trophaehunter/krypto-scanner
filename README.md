@@ -4,7 +4,7 @@ Sucht am Kryptomarkt live nach Coins, die gerade anspringen, und überträgt die
 
 Eine einzige HTML-Datei, ohne Installation, Anmeldung oder API-Schlüssel. Der Scanner zeigt nur an, er handelt nicht.
 
-> **Keine Anlageberatung.** Die Signale folgen festen Regeln, deren Trefferquote bisher nicht belegt ist. Vor echtem Einsatz den Backtest laufen lassen und auswerten.
+> **Keine Anlageberatung.** Im Backtest über sechs Monate brachten die Signale mit den Standardwerten nach Gebühren **Verlust**, siehe [Ergebnis](docs/BACKTEST.md#ergebnis-juni-bis-november-2026).
 
 ## Starten
 

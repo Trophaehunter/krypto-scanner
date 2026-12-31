@@ -58,4 +58,4 @@ Die Browser-Tests drucken Messwerte und am Ende `errors []`, wenn kein Skriptfeh
 | Bybit-Modus | ja | noch nicht bestätigt |
 | Zündungsalarm | ja | noch nicht bestätigt |
 | Neuer Chart, Profile, Footprint | ja | noch nicht bestätigt |
-| Backtest | ja | noch nicht bestätigt |
+| Backtest im Scanner | ja | im Browser noch nicht bestätigt, derselbe Rechenkern lief mit dem Binance-Archiv |

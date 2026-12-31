@@ -1,6 +1,6 @@
 # Strategie
 
-Grundlage ist die Momentum-Strategie von Ross Cameron (Warrior Trading) für Aktien. Die Übertragung auf Krypto und die Grenzwerte sind eigene Festlegungen und **nicht an echten Kursen belegt**.
+Grundlage ist die Momentum-Strategie von Ross Cameron (Warrior Trading) für Aktien. Die Übertragung auf Krypto und die Grenzwerte sind eigene Festlegungen und zeigten im [Backtest](BACKTEST.md#ergebnis-juni-bis-november-2026) **keinen Vorteil**.
 
 ## Die sechs Kriterien
 
