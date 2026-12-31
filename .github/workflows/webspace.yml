@@ -1,0 +1,37 @@
+name: Auf Webspace laden
+
+on:
+  push:
+    branches: [main]
+    paths: [index.html, .github/workflows/webspace.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: webspace
+
+jobs:
+  hochladen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FTP_HOST: ${{ secrets.FTP_HOST }}
+      FTP_USER: ${{ secrets.FTP_USER }}
+      LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rechenkern testen
+        run: |
+          for t in relvol volumenprofil profilform footprint-backtest; do
+            node "tests/$t.js" | tee /tmp/t.txt
+            if grep -qE 'FALSCH|FEHLER|PRÜFEN' /tmp/t.txt || ! grep -q OK /tmp/t.txt; then exit 1; fi
+          done
+      - name: Hochladen (nur index.html, nur verschlüsselt)
+        run: |
+          if [ -z "$FTP_HOST" ] || [ -z "$FTP_USER" ] || [ -z "$LFTP_PASSWORD" ]; then
+            echo "::warning::Zugangsdaten fehlen noch, nichts hochgeladen. Siehe docs/WEBSPACE.md"
+            exit 0
+          fi
+          command -v lftp >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq lftp; }
+          bash .github/hochladen.sh
